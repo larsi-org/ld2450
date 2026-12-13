@@ -1,0 +1,103 @@
+# ld2450
+
+An Arduino library for the Hi-Link **HLK-LD2450**, a 24 GHz radar that tracks up to three
+people at once, each with a position and a speed, about ten times a second. The example
+**CydTracker** draws them on a [Cheap Yellow Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display)
+(`ESP32-2432S028R`) as a map seen from above.
+
+![CydTracker in demo mode](https://raw.githubusercontent.com/larsi-org/ld2450/main/extras/tracker.png)
+
+Not yet tested with a radar: the parser is tested on the desktop against the frames in the
+radar's manual (`test/`), and CydTracker's demo mode draws made-up targets through the same
+screen code.
+
+## The radar
+
+- 5 V supply, serial lines at 3.3 V, 256000 baud 8N1 by default.
+- Field: about 120 degrees wide (+-60) and 6 m deep.
+- Each target: `x` sideways and `y` straight out, in mm; `speed` in cm/s along the line of sight
+  (+ moving away, - coming closer); the distance resolution in mm. An empty slot reads as
+  `present() == false`. `distance()` and `angle()` (degrees from straight ahead, + toward +x) are
+  worked out from x and y.
+- Which side is +x, seen from behind the radar, is still to be checked on the bench.
+- Bluetooth is on out of the box, for Hi-Link's HLKRadarTool app.
+
+## Using the library
+
+```cpp
+#include <LD2450.h>
+
+LD2450 radar;
+
+void setup() {
+  Serial2.setRxBufferSize(512);
+  Serial2.begin(256000, SERIAL_8N1, 27, 22);  // RX from the radar's TX, TX to its RX
+  radar.begin(Serial2);
+}
+
+void loop() {
+  if (radar.update()) {
+    for (int i = 0; i < LD2450::kTargets; i++) {
+      const LD2450Target &t = radar.target(i);
+      if (t.present()) Serial.printf("%d: %d mm, %d mm, %d cm/s\n", i + 1, t.x, t.y, t.speed);
+    }
+  }
+}
+```
+
+`update()` never blocks: it reads what is waiting and returns true when a new report came in.
+`lastReportMillis()` tells when the last one came.
+
+Settings, each sent between the radar's "enable configuration" and "end configuration" and
+waiting up to 500 ms per command for its answer:
+
+| Call | Does |
+|---|---|
+| `setMultiTarget(bool)`, `readMultiTarget(bool &)` | multi-target (the default) or single-target tracking |
+| `setBluetooth(bool)` | Bluetooth on or off, after `restart()` |
+| `restart()` | restarts the radar (about 2.3 s without reports) |
+| `factoryReset()` | factory settings, after `restart()` |
+| `readFirmwareVersion(char *, size_t)` | e.g. `2.04.23101915`, as the app shows it |
+
+Any other command (zones, baud rate): `beginConfig()`, `sendCommand(code, value, length)`,
+`endConfig()`; the answer's data is in `lastAck().ackData()`.
+
+`LD2450Parser` (`src/LD2450Parser.h`) is the protocol alone, without Arduino code: `feed()` one
+byte at a time, then read the targets or the last answer. Its header describes the frames.
+
+## CydTracker
+
+`examples/CydTracker`: board **ESP32 Dev Module** (`esp32:esp32:esp32`); needs Adafruit GFX
+Library and Adafruit ILI9341.
+
+| LD2450 | CYD |
+|---|---|
+| TX | GPIO27 (CN1) |
+| RX | GPIO22 (CN1) |
+| 5V | VIN (P1, the USB's 5 V) |
+| GND | GND (CN1 or P1) |
+
+GPIO35 (P3) can take the radar's TX instead of GPIO27; it is input only, which is all it needs.
+
+The screen (320 x 240, landscape): the radar at the bottom center, its field as a fan with arcs
+every meter, each target a dot in its own color with a 3-second fading trail. The top lines give
+each target's distance, angle and speed; the top right the firmware version (or `no answer`) and
+the reports per second (or `no data`). Targets disappear when no report has come for a second.
+The picture is drawn into an 8-bit canvas (75 KB) and sent to the screen whole, so it does not
+flicker.
+
+Settings at the top of the sketch: `kDemo` (made-up targets, no radar needed), `kMirror` (swap
+left and right), `kLogSerial` (one line per report on Serial at 115200), `kRotation`.
+
+## Tests and tools
+
+- `test/ld2450_test.cpp`: the parser on the desktop, against the manual's frames, broken and
+  mixed streams and the command encoder:
+  `g++ -std=c++17 -Wall -Isrc test/ld2450_test.cpp src/LD2450Parser.cpp -o /tmp/ld2450_test && /tmp/ld2450_test`
+- `tools/render/render.py <out dir> [seconds ...] [--mirror]`: CydTracker's screen as PNGs, drawn
+  by the sketch's own code compiled for the desktop with the demo targets. Needs g++, Pillow,
+  the esp32 board package and Adafruit GFX Library.
+
+## License
+
+MIT, see `LICENSE`.
