@@ -1,17 +1,20 @@
-// DemoTargets.h
+// LD2450Demo.h
 // MIT License
 // https://opensource.org/licenses/MIT
 // Copyright (c) 2026, Lars Schumann
 //
-// Three made-up people for CydTracker's demo mode and the render tool: one walking side to side,
-// one walking toward the radar and back, one circling further out who comes and goes. Positions
-// in mm as the radar gives them; the speed is the change of distance, in cm/s, like the radar's.
+// Three made-up people for trying a sketch without a radar (the examples' kDemo) and for the
+// desktop render tool: one walking side to side, one walking toward the radar and back, one
+// circling further out who comes and goes. Positions in mm as the radar gives them; the speed is
+// the change of distance, in cm/s, like the radar's.
 #pragma once
 #include <math.h>
 
-#include <LD2450Parser.h>
+#include "LD2450Parser.h"
 
-inline void demoPosition(int i, float t, float &x, float &y, bool &present) {
+namespace LD2450Demo {
+
+inline void position(int i, float t, float &x, float &y, bool &present) {
   present = true;
   if (i == 0) {
     x = 1800 * sinf(t * 0.5f);
@@ -27,12 +30,12 @@ inline void demoPosition(int i, float t, float &x, float &y, bool &present) {
 }
 
 // The three targets at t seconds.
-inline void demoTargets(float t, LD2450Target out[LD2450Parser::kTargets]) {
+inline void targets(float t, LD2450Target out[LD2450Parser::kTargets]) {
   for (int i = 0; i < LD2450Parser::kTargets; i++) {
     float x, y, x2, y2;
     bool present, present2;
-    demoPosition(i, t, x, y, present);
-    demoPosition(i, t + 0.1f, x2, y2, present2);
+    position(i, t, x, y, present);
+    position(i, t + 0.1f, x2, y2, present2);
     out[i] = LD2450Target();
     if (!present) continue;
     out[i].x = (int16_t)lroundf(x);
@@ -41,3 +44,5 @@ inline void demoTargets(float t, LD2450Target out[LD2450Parser::kTargets]) {
     out[i].resolution = 320;
   }
 }
+
+}  // namespace LD2450Demo

@@ -4,28 +4,35 @@
 # https://opensource.org/licenses/MIT
 # Copyright (c) 2026, Lars Schumann
 #
-# Renders CydTracker's screen as 320 x 240 PNGs with the sketch's own drawing code compiled for the
-# desktop (render.cpp), fed with the demo targets:
-#   tools/render/render.py <out dir> [seconds ...] [--mirror]
-# writes <out dir>/tracker-<seconds>.png for each time into the demo (default 12 and 40), plus
-# tracker-stopped.png, the screen after the reports stopped.
+# Renders an example's screen with the sketch's own drawing code compiled for the desktop
+# (render.cpp), fed with the demo targets:
+#   tools/render/render.py tracker|pulse <out dir> [seconds ...] [--mirror] [--video START-END]
+# writes <out dir>/<screen>-<seconds>.png for each time into the demo (default 12 and 40), plus
+# <screen>-stopped.png, the screen after the reports stopped. --video START-END (seconds) also
+# writes <screen>.gif and <screen>.mp4 of that stretch at 25 frames a second, the MP4 at twice the
+# size and, for pulse, with the pings and echoes the sketch plays (square waves like the CYD's PWM).
 #
-# Needs g++, Pillow, and what the Arduino build uses: the esp32 board package (its core's String
-# and Print are compiled in; ESP32_CORE overrides where it is found) and Adafruit GFX Library next
-# to this library. Builds into tools/render/build/.
+# Needs g++, Pillow, ffmpeg for the MP4, and what the Arduino build uses: the esp32 board package
+# (its core's String and Print are compiled in; ESP32_CORE overrides where it is found) and Adafruit
+# GFX Library next to this library. Builds into tools/render/build/.
 import glob
+import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
+import wave
 
 from PIL import Image
 
 here = os.path.dirname(os.path.abspath(__file__))
 repo = os.path.dirname(os.path.dirname(here))
 libs = os.path.dirname(repo)
-sketch = os.path.join(repo, 'examples', 'CydTracker')
+sketches = [os.path.join(repo, 'examples', name) for name in ('CydTracker', 'PulseTracker')]
 build = os.path.join(here, 'build')
+FPS = 25
+RATE = 22050
 
 
 def find_core():
@@ -41,15 +48,7 @@ def run(cmd):
     subprocess.run(cmd, check=True)
 
 
-def main():
-    args = [a for a in sys.argv[1:] if a != '--mirror']
-    mirror = '--mirror' in sys.argv[1:]
-    if not args:
-        sys.exit('usage: render.py <out dir> [seconds ...] [--mirror]')
-    out = args[0]
-    times = args[1:] or ['12', '40']
-    os.makedirs(out, exist_ok=True)
-
+def compile_renderer():
     # The core's String and Print as they are (not copied into this repo: LGPL).
     core = find_core()
     core_copy = os.path.join(build, 'core')
@@ -61,11 +60,14 @@ def main():
         shutil.copy(os.path.join(core, f), core_copy)
     gfx = os.path.join(libs, 'Adafruit_GFX_Library')
     flags = ['-std=gnu++17', '-w', '-DARDUINO=10607', '-DESP32', '-I' + os.path.join(here, 'shim'),
-             '-I' + core_copy, '-I' + os.path.join(repo, 'src'), '-I' + gfx, '-I' + sketch]
+             '-I' + core_copy, '-I' + os.path.join(repo, 'src'), '-I' + gfx] + ['-I' + s for s in sketches]
+    for f in glob.glob(os.path.join(obj, '*.o')):
+        os.remove(f)
     objects = []
-    for src in [os.path.join(core_copy, 'WString.cpp'), os.path.join(core_copy, 'Print.cpp'),
-                os.path.join(gfx, 'Adafruit_GFX.cpp'), os.path.join(repo, 'src', 'LD2450Parser.cpp'),
-                os.path.join(sketch, 'TrackerScreen.cpp')]:
+    sources = [os.path.join(core_copy, 'WString.cpp'), os.path.join(core_copy, 'Print.cpp'),
+               os.path.join(gfx, 'Adafruit_GFX.cpp'), os.path.join(repo, 'src', 'LD2450Parser.cpp'),
+               os.path.join(sketches[0], 'TrackerScreen.cpp'), os.path.join(sketches[1], 'PulseScreen.cpp')]
+    for src in sources:
         o = os.path.join(obj, os.path.basename(src) + '.o')
         run(['g++'] + flags + ['-c', src, '-o', o])
         objects.append(o)
@@ -75,14 +77,85 @@ def main():
         objects.append(o)
     exe = os.path.join(build, 'render')
     run(['g++'] + flags + [os.path.join(here, 'render.cpp')] + objects + ['-o', exe])
+    return exe
 
-    for name, seconds in [(t, t) for t in times] + [('stopped', '-' + times[-1])]:
-        ppm = os.path.join(build, 'tracker.ppm')
-        run([exe, seconds, '1' if mirror else '0', ppm])
-        png = os.path.join(out, 'tracker-%s.png' % name)
+
+def frames(exe, screen, start, end, mirror, prefix):
+    for f in glob.glob(prefix + '-*.ppm'):
+        os.remove(f)
+    run([exe, screen, str(start), str(end), str(FPS), '1' if mirror else '0', prefix])
+    return sorted(glob.glob(prefix + '-*.ppm'))
+
+
+def write_tones(tones_path, seconds, wav_path):
+    # Each tone lasts its length or until the next one starts, as on the CYD, where a new tone
+    # replaces the one playing.
+    events = []
+    with open(tones_path) as f:
+        for line in f:
+            ms, hz, length = (int(v) for v in line.split())
+            events.append((ms, hz, length))
+    samples = [0.0] * int(seconds * RATE)
+    for k, (ms, hz, length) in enumerate(events):
+        stop = ms + length
+        if k + 1 < len(events):
+            stop = min(stop, events[k + 1][0])
+        a, b = int(ms * RATE / 1000), min(len(samples), int(stop * RATE / 1000))
+        fade = int(0.003 * RATE)
+        for n in range(a, b):
+            square = 1.0 if math.fmod((n - a) * hz / RATE, 1.0) < 0.5 else -1.0
+            edge = min(1.0, (n - a) / fade, (b - n) / fade)
+            samples[n] = 0.25 * square * edge
+    with wave.open(wav_path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b''.join(struct.pack('<h', int(s * 32767)) for s in samples))
+
+
+def main():
+    argv = sys.argv[1:]
+    mirror = '--mirror' in argv
+    argv = [a for a in argv if a != '--mirror']
+    video = None
+    if '--video' in argv:
+        i = argv.index('--video')
+        video = [float(v) for v in argv[i + 1].split('-')]
+        del argv[i:i + 2]
+    if len(argv) < 2 or argv[0] not in ('tracker', 'pulse'):
+        sys.exit('usage: render.py tracker|pulse <out dir> [seconds ...] [--mirror] [--video START-END]')
+    screen, out = argv[0], argv[1]
+    times = argv[2:] or ['12', '40']
+    os.makedirs(out, exist_ok=True)
+    exe = compile_renderer()
+    prefix = os.path.join(build, screen)
+
+    for name, start in [(t, t) for t in times] + [('stopped', '-' + times[-1])]:
+        ppm = frames(exe, screen, start, start.lstrip('-'), mirror, prefix)[0]
+        png = os.path.join(out, '%s-%s.png' % (screen, name))
         Image.open(ppm).save(png, optimize=True)
         os.remove(ppm)
         print(png)
+
+    if video:
+        start, end = video
+        ppms = frames(exe, screen, start, end, mirror, prefix)
+        images = [Image.open(p).convert('P', palette=Image.ADAPTIVE, colors=64) for p in ppms]
+        gif = os.path.join(out, screen + '.gif')
+        images[0].save(gif, save_all=True, append_images=images[1:], duration=1000 // FPS, loop=0, optimize=True)
+        print(gif)
+        mp4 = os.path.join(out, screen + '.mp4')
+        cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', prefix + '-%04d.ppm']
+        if screen == 'pulse':
+            wav = prefix + '.wav'
+            write_tones(prefix + '.tones', len(ppms) / FPS, wav)
+            cmd += ['-i', wav, '-c:a', 'aac', '-b:a', '96k']
+        cmd += ['-vf', 'scale=640:480:flags=neighbor', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20',
+                '-movflags', '+faststart', mp4]
+        run(cmd)
+        print(mp4)
+        for p in ppms:
+            os.remove(p)
 
 
 if __name__ == '__main__':

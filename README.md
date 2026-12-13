@@ -1,14 +1,16 @@
 # ld2450
 
 An Arduino library for the Hi-Link **HLK-LD2450**, a 24 GHz radar that tracks up to three
-people at once, each with a position and a speed, about ten times a second. The example
-**CydTracker** draws them on a [Cheap Yellow Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display)
-(`ESP32-2432S028R`) as a map seen from above.
+people at once, each with a position and a speed, about ten times a second. Two examples show
+them on a [Cheap Yellow Display](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display)
+(`ESP32-2432S028R`): **CydTracker** as a map seen from above with trails and direction arrows,
+**PulseTracker** as a motion tracker with a sweeping pulse, blips and sound.
 
 ![CydTracker in demo mode](https://raw.githubusercontent.com/larsi-org/ld2450/main/extras/tracker.png)
+![PulseTracker in demo mode](https://raw.githubusercontent.com/larsi-org/ld2450/main/extras/pulse.gif)
 
 Not yet tested with a radar: the parser is tested on the desktop against the frames in the
-radar's manual (`test/`), and CydTracker's demo mode draws made-up targets through the same
+radar's manual (`test/`), and both examples' demo modes run made-up targets through the same
 screen code.
 
 ## The radar
@@ -67,6 +69,9 @@ Any other command (zones, baud rate): `beginConfig()`, `sendCommand(code, value,
 `LD2450Parser` (`src/LD2450Parser.h`) is the protocol alone, without Arduino code: `feed()` one
 byte at a time, then read the targets or the last answer. Its header describes the frames.
 
+`LD2450Demo::targets(seconds, out)` (`src/LD2450Demo.h`) gives three made-up people for trying a
+sketch without a radar.
+
 ## CydTracker
 
 `examples/CydTracker`: board **ESP32 Dev Module** (`esp32:esp32:esp32`); needs Adafruit GFX
@@ -95,14 +100,34 @@ flicker.
 Settings at the top of the sketch: `kDemo` (made-up targets, no radar needed), `kMirror` (swap
 left and right), `kLogSerial` (one line per report on Serial at 115200), `kRotation`.
 
+## PulseTracker
+
+`examples/PulseTracker`: the same board, libraries and wiring as CydTracker, plus a small 8 ohm
+speaker on the CYD's speaker connector (GPIO26 drives the board's amplifier) for the sound.
+
+A motion tracker in green on black. Every 2 seconds a pulse leaves the radar and sweeps out to
+the 6 m edge in 1 second, a bright front with a fading wake. A person is not shown all the time:
+when the front reaches them, a blip lights up where they are at that moment and fades until the
+next pulse finds them again. The speaker pings as a pulse leaves and echoes for every person the
+front reaches, higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the
+time from ping to echo is the distance too. Large digits give the nearest blip's distance, with
+the number of contacts under them. The radar still reports ten times a second; the pulse only
+decides when a position is shown. About 30 frames a second: a whole frame takes about 31 ms to
+send at the display's 40 MHz.
+
+Settings: `kDemo`, `kMirror`, `kRotation` as in CydTracker, `kSound` and `kVolume` (the PWM duty
+out of 1023; 512 is the loudest).
+
 ## Tests and tools
 
 - `test/ld2450_test.cpp`: the parser on the desktop, against the manual's frames, broken and
   mixed streams and the command encoder:
   `g++ -std=c++17 -Wall -Isrc test/ld2450_test.cpp src/LD2450Parser.cpp -o /tmp/ld2450_test && /tmp/ld2450_test`
-- `tools/render/render.py <out dir> [seconds ...] [--mirror]`: CydTracker's screen as PNGs, drawn
-  by the sketch's own code compiled for the desktop with the demo targets. Needs g++, Pillow,
-  the esp32 board package and Adafruit GFX Library.
+- `tools/render/render.py tracker|pulse <out dir> [seconds ...] [--mirror] [--video START-END]`:
+  an example's screen as PNGs, drawn by the sketch's own code compiled for the desktop with the
+  demo targets; `--video` adds a GIF and an MP4 of that stretch, PulseTracker's with its pings and
+  echoes. Needs g++, Pillow, the esp32 board package and Adafruit GFX Library, and ffmpeg for
+  the MP4.
 
 ## License
 

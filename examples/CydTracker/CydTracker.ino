@@ -14,14 +14,14 @@
 // The radar's serial lines are 3.3 V, so no level shifter. GPIO35 (P3) can stand in for GPIO27:
 // it is input only, which is all the radar's TX needs.
 //
-// kDemo draws made-up targets (DemoTargets.h) without a radar. Serial (115200) prints every
+// kDemo draws made-up targets (LD2450Demo.h) without a radar. Serial (115200) prints every
 // report as one line.
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
 #include <LD2450.h>
+#include <LD2450Demo.h>
 #include <SPI.h>
 
-#include "DemoTargets.h"
 #include "TrackerScreen.h"
 
 // --- Settings --------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ void loop() {
   if (kDemo) {
     if (now - lastDemo >= 100) {
       lastDemo = now;
-      demoTargets(now / 1000.0f, targets);
+      LD2450Demo::targets(now / 1000.0f, targets);
       fresh = true;
     }
   } else if (radar.update()) {
