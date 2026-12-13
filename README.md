@@ -20,6 +20,8 @@ screen code.
   `present() == false`. `distance()` and `angle()` (degrees from straight ahead, + toward +x) are
   worked out from x and y.
 - Which side is +x, seen from behind the radar, is still to be checked on the bench.
+- The slots are the radar's own tracking: whether a person keeps their slot when people cross or
+  come close is still to be seen on the bench.
 - Bluetooth is on out of the box, for Hi-Link's HLKRadarTool app.
 
 ## Using the library
@@ -80,7 +82,11 @@ Library and Adafruit ILI9341.
 GPIO35 (P3) can take the radar's TX instead of GPIO27; it is input only, which is all it needs.
 
 The screen (320 x 240, landscape): the radar at the bottom center, its field as a fan with arcs
-every meter, each target a dot in its own color with a 3-second fading trail. The top lines give
+every meter, each target a dot in its own color with a 3-second fading trail and an arrow to where
+it will be in a second. The radar gives only the speed toward or away from it, so the arrow comes
+from the trail: a straight line fitted through its last second of positions, which evens out the
+radar's jitter; below 0.2 m/s there is none. A jump faster than anyone walks starts a new trail,
+so a slot that changes hands is not drawn as one path. The top lines give
 each target's distance, angle and speed; the top right the firmware version (or `no answer`) and
 the reports per second (or `no data`). Targets disappear when no report has come for a second.
 The picture is drawn into an 8-bit canvas (75 KB) and sent to the screen whole, so it does not

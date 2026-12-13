@@ -56,10 +56,71 @@ void TrackerScreen::addReport(const LD2450Target targets[LD2450Parser::kTargets]
   for (int i = 0; i < LD2450Parser::kTargets; i++) {
     current_[i] = targets[i];
     if (!targets[i].present()) continue;
+    if (trailCount_[i] > 0) {
+      // A jump faster than anyone walks is a new person in this slot (or the radar swapping
+      // slots): start a new trail, so neither the trail nor the arrow joins the two.
+      const Point &last = trail_[i][(trailHead_[i] - 1 + kTrail) % kTrail];
+      float dx = targets[i].x - last.x, dy = targets[i].y - last.y;
+      float jump = sqrtf(dx * dx + dy * dy);
+      float seconds = (ms - last.ms) / 1000.0f;
+      if (seconds < 0.1f) seconds = 0.1f;
+      if (jump > kJumpMm && jump > kJumpMmPerSecond * seconds) trailCount_[i] = 0;
+    }
     trail_[i][trailHead_[i]] = {targets[i].x, targets[i].y, ms};
     trailHead_[i] = (trailHead_[i] + 1) % kTrail;
     if (trailCount_[i] < kTrail) trailCount_[i]++;
   }
+}
+
+bool TrackerScreen::velocity(int i, unsigned long ms, float &vx, float &vy) const {
+  // A straight line fitted through the trail's points of the last second (least squares, x and y
+  // against time): the slope is the velocity, steadier than the step between two reports.
+  float ts[kTrail], xs[kTrail], ys[kTrail];
+  int n = 0;
+  for (int k = 1; k <= trailCount_[i]; k++) {
+    const Point &p = trail_[i][(trailHead_[i] - k + kTrail) % kTrail];
+    unsigned long age = ms - p.ms;
+    if (age > kArrowWindowMs) break;  // newest first, so the rest are older
+    ts[n] = -(float)age / 1000;
+    xs[n] = p.x;
+    ys[n] = p.y;
+    n++;
+  }
+  if (n < 3 || ts[0] - ts[n - 1] < kArrowMinSpanMs / 1000.0f) return false;
+  float tm = 0, xm = 0, ym = 0;
+  for (int k = 0; k < n; k++) {
+    tm += ts[k];
+    xm += xs[k];
+    ym += ys[k];
+  }
+  tm /= n;
+  xm /= n;
+  ym /= n;
+  float stt = 0, stx = 0, sty = 0;
+  for (int k = 0; k < n; k++) {
+    stt += (ts[k] - tm) * (ts[k] - tm);
+    stx += (ts[k] - tm) * (xs[k] - xm);
+    sty += (ts[k] - tm) * (ys[k] - ym);
+  }
+  vx = stx / stt;
+  vy = sty / stt;
+  return sqrtf(vx * vx + vy * vy) >= kArrowMinMmPerSecond;
+}
+
+void TrackerScreen::drawArrow(int x0, int y0, int x1, int y1, uint8_t color) {
+  float dx = x1 - x0, dy = y1 - y0;
+  float len = sqrtf(dx * dx + dy * dy);
+  if (len < 1) return;
+  float ux = dx / len, uy = dy / len;
+  if (len < kArrowMinPx) {
+    x1 = x0 + (int)lroundf(ux * kArrowMinPx);
+    y1 = y0 + (int)lroundf(uy * kArrowMinPx);
+  }
+  canvas_.drawLine(x0, y0, x1, y1, color);
+  // The head: a filled triangle 6 px long and 6 px wide at the tip.
+  float bx = x1 - ux * 6, by = y1 - uy * 6;
+  canvas_.fillTriangle(x1, y1, (int)lroundf(bx - uy * 3), (int)lroundf(by + ux * 3), (int)lroundf(bx + uy * 3),
+                       (int)lroundf(by - ux * 3), color);
 }
 
 bool TrackerScreen::toScreen(float xMm, float yMm, int &sx, int &sy) const {
@@ -152,14 +213,27 @@ void TrackerScreen::draw(unsigned long ms, const char *status1, const char *stat
       canvas_.fillCircle(sx, sy, 1, shade(i, 2 - (int)(age * 3 / kTrailMs)));  // 2 in the last second, then 1, 0
     }
   }
-  // The targets themselves, with their numbers.
+  // The targets themselves: a dot, an arrow to where they will be in a second at their current
+  // velocity, and their number on the side away from the arrow.
   for (int i = 0; i < LD2450Parser::kTargets; i++) {
     const LD2450Target &t = current_[i];
     int sx, sy;
     if (!t.present() || !toScreen(t.x, t.y, sx, sy)) continue;
+    float vx, vy;
+    int labelX = sx + 7 + 6 > kWidth ? sx - 12 : sx + 7, labelY = sy - 3;
+    if (velocity(i, ms, vx, vy)) {
+      int ax, ay;
+      toScreen(t.x + vx * kArrowMs / 1000, t.y + vy * kArrowMs / 1000, ax, ay);
+      drawArrow(sx, sy, ax, ay, shade(i, 3));
+      float dx = ax - sx, dy = ay - sy, len = sqrtf(dx * dx + dy * dy);
+      if (len >= 1) {  // the number's 6 x 8 box centered 10 px behind the dot
+        labelX = sx - (int)lroundf(dx / len * 10) - 2;
+        labelY = sy - (int)lroundf(dy / len * 10) - 3;
+      }
+    }
     canvas_.fillCircle(sx, sy, 4, shade(i, 3));
     canvas_.setTextColor(shade(i, 3));
-    canvas_.setCursor(sx + 7 + 6 > kWidth ? sx - 12 : sx + 7, sy - 3);
+    canvas_.setCursor(labelX, labelY);
     canvas_.print(i + 1);
   }
 
