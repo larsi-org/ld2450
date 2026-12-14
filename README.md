@@ -110,13 +110,12 @@ the 6 m edge in 1 second, a bright front with a fading wake. A person is not sho
 when the front reaches them, a blip lights up where they are at that moment and fades until the
 next pulse finds them again. As a pulse leaves, the speaker gives a ping that sounds like a drum,
 a double knock (two 20 ms knocks 55 ms apart, each falling from 180 to 110 Hz as it fades), and
-it echoes for every person the front
-reaches, higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the time
-from ping to echo is the distance too. The sound runs in its own task on the other core, so
-sending a frame does not hold it up. Large digits give the nearest blip's distance, with
-the number of contacts under them. The radar still reports ten times a second; the pulse only
-decides when a position is shown. About 30 frames a second: a whole frame takes about 31 ms to
-send at the display's 40 MHz.
+it echoes for every person the front reaches, higher the nearer they are (2000 Hz at the radar
+down to 800 Hz at 6 m), so the time from ping to echo is the distance too. The sound runs in its
+own task on the other core, so sending a frame does not hold it up. Large digits give the nearest
+blip's distance, with the number of contacts under them. The radar still reports ten times a
+second; the pulse only decides when a position is shown. About 30 frames a second: a whole frame
+takes about 31 ms to send at the display's 40 MHz.
 
 Settings: `kDemo`, `kMirror`, `kRotation` as in CydTracker, `kSound` and `kVolume` (the PWM duty
 out of 1023; 512 is the loudest).
