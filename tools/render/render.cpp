@@ -11,8 +11,8 @@
 // writes <out prefix>-0000.ppm and on, one frame every 1/fps s from start to end (one frame when
 // they are equal). A negative start draws a single frame of that time with the reports stopped
 // 3 s before (the screen a missing radar gives). For pulse it also writes <out prefix>.tones,
-// one line "<ms from start> <start Hz> <end Hz> <ms long> <fade 0|1>" for every ping and echo the
-// sketch would play.
+// one line "<ms from start> <start Hz> <end Hz> <ms long> <fade 0|1> <count> <every ms>" for every
+// ping and echo the sketch would play.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -72,11 +72,11 @@ int main(int argc, char **argv) {
       PulseScreen::Events e = pulser.update(ms);
       if (tones && ms >= startMs) {
         if (e.ping)
-          fprintf(tones, "%lu %u %u %lu 1\n", ms - startMs, PulseScreen::kPingStartHz, PulseScreen::kPingEndHz,
-                  PulseScreen::kPingMs);
+          fprintf(tones, "%lu %u %u %lu 1 %u %lu\n", ms - startMs, PulseScreen::kPingStartHz,
+                  PulseScreen::kPingEndHz, PulseScreen::kPingMs, PulseScreen::kPingKnocks, PulseScreen::kPingEveryMs);
         if (e.echoes) {
           unsigned hz = PulseScreen::echoHz(e.echoMm);
-          fprintf(tones, "%lu %u %u %lu 0\n", ms - startMs, hz, hz, PulseScreen::kEchoMs);
+          fprintf(tones, "%lu %u %u %lu 0 1 0\n", ms - startMs, hz, hz, PulseScreen::kEchoMs);
         }
       }
     }

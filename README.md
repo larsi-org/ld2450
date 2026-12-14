@@ -109,7 +109,8 @@ A motion tracker in green on black. Every 2 seconds a pulse leaves the radar and
 the 6 m edge in 1 second, a bright front with a fading wake. A person is not shown all the time:
 when the front reaches them, a blip lights up where they are at that moment and fades until the
 next pulse finds them again. As a pulse leaves, the speaker gives a ping that sounds like a drum,
-a low thump falling from 150 to 50 Hz as it fades, and it echoes for every person the front
+a double knock (two 20 ms knocks 55 ms apart, each falling from 180 to 110 Hz as it fades), and
+it echoes for every person the front
 reaches, higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the time
 from ping to echo is the distance too. The sound runs in its own task on the other core, so
 sending a frame does not hold it up. Large digits give the nearest blip's distance, with

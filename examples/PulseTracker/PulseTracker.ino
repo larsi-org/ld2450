@@ -5,7 +5,7 @@
 //
 // An HLK-LD2450 radar on a Cheap Yellow Display (ESP32-2432S028R) as a motion tracker: a pulse
 // sweeps out from the radar every 2 seconds, each person lights up as a blip when it reaches them,
-// and the speaker thumps like a drum as a pulse leaves and echoes for every person found, higher
+// and the speaker knocks twice like a drum as a pulse leaves and echoes for every person found, higher
 // the closer they are (PulseScreen.h has the picture and the timing). Board: ESP32 Dev Module
 // (esp32:esp32:esp32). Needs Adafruit GFX Library and Adafruit ILI9341.
 //
@@ -61,12 +61,14 @@ float rate = 0;  // reports a second over the last whole second
 
 // The sound runs in its own task on the other core, because sending a frame holds up loop() for
 // about 31 ms and a sweep steps its pitch every cycle. A tone is a square wave whose pitch goes
-// from startHz to endHz (falling evenly in octaves) over ms, fading to silence if fade is set;
-// a new tone replaces the one playing.
+// from startHz to endHz (falling evenly in octaves) over ms, fading to silence if fade is set,
+// played count times, everyMs apart; a new tone replaces the one playing.
 struct Tone {
   unsigned startHz, endHz;
   unsigned long ms;
   bool fade;
+  unsigned count;
+  unsigned long everyMs;
 };
 QueueHandle_t tones = nullptr;
 
@@ -79,7 +81,15 @@ void soundTask(void *) {
     unsigned long start = millis();
     while (!next) {
       unsigned long t = millis() - start;
-      if (t >= tone.ms) break;
+      if (t >= tone.ms) {
+        // Silence until the next repeat, or done.
+        ledcWriteTone(SPEAKER, 0);
+        if (--tone.count == 0) break;
+        start += tone.everyMs;
+        long wait = (long)(start - millis());
+        next = xQueueReceive(tones, &tone, wait > 0 ? pdMS_TO_TICKS(wait) : 0) == pdTRUE;
+        continue;
+      }
       float f = (float)t / tone.ms;
       unsigned hz = (unsigned)(tone.startHz * powf((float)tone.endHz / tone.startHz, f) + 0.5f);
       // Each step restarts the PWM timer, so it waits one whole cycle before the next.
@@ -88,13 +98,13 @@ void soundTask(void *) {
       TickType_t cycle = pdMS_TO_TICKS((1000 + hz - 1) / hz);
       next = xQueueReceive(tones, &tone, cycle ? cycle : 1) == pdTRUE;
     }
-    if (!next) ledcWriteTone(SPEAKER, 0);
   }
 }
 
-void playTone(unsigned startHz, unsigned endHz, unsigned long ms, bool fade) {
+void playTone(unsigned startHz, unsigned endHz, unsigned long ms, bool fade, unsigned count = 1,
+              unsigned long everyMs = 0) {
   if (!tones) return;
-  Tone tone = {startHz, endHz, ms, fade};
+  Tone tone = {startHz, endHz, ms, fade, count, everyMs};
   xQueueOverwrite(tones, &tone);
 }
 
@@ -190,7 +200,9 @@ void loop() {
 
   // The pulse moves every pass, so no echo waits for a frame.
   PulseScreen::Events e = screen->update(now);
-  if (e.ping) playTone(PulseScreen::kPingStartHz, PulseScreen::kPingEndHz, PulseScreen::kPingMs, true);
+  if (e.ping)
+    playTone(PulseScreen::kPingStartHz, PulseScreen::kPingEndHz, PulseScreen::kPingMs, true, PulseScreen::kPingKnocks,
+             PulseScreen::kPingEveryMs);
   if (e.echoes) {
     unsigned hz = PulseScreen::echoHz(e.echoMm);
     playTone(hz, hz, PulseScreen::kEchoMs, false);
