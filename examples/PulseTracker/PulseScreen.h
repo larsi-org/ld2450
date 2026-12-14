@@ -50,14 +50,15 @@ class PulseScreen {
   static const unsigned long kSweepMs = 700;    // ... crossing the 6 m field in 0.7 s
 
   // The sounds: a ping as a pulse leaves, a double knock like a drum (two 20 ms knocks 55 ms
-  // apart, each falling from 180 to 110 Hz while it fades), and an echo per target found, higher
-  // the nearer it is (2000 Hz at the radar down to 800 Hz at 6 m).
+  // apart, each falling from 180 to 110 Hz while it fades), and an echo per target found, a short
+  // ping like sonar that fades over 30 ms, higher the nearer the target is (2000 Hz at the radar
+  // down to 800 Hz at 6 m).
   static const unsigned kPingStartHz = 180;
   static const unsigned kPingEndHz = 110;
   static const unsigned long kPingMs = 20;       // one knock
   static const unsigned kPingKnocks = 2;
   static const unsigned long kPingEveryMs = 55;  // from the start of one knock to the next
-  static const unsigned long kEchoMs = 60;
+  static const unsigned long kEchoMs = 30;
   static unsigned echoHz(float mm) {
     float hz = 2000 - mm * 0.2f;
     return (unsigned)(hz < 800 ? 800 : hz);

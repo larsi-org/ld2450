@@ -205,7 +205,7 @@ void loop() {
              PulseScreen::kPingEveryMs);
   if (e.echoes) {
     unsigned hz = PulseScreen::echoHz(e.echoMm);
-    playTone(hz, hz, PulseScreen::kEchoMs, false);
+    playTone(hz, hz, PulseScreen::kEchoMs, true);
   }
 
   if (now - lastFrame >= kFrameMs) {

@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
                   PulseScreen::kPingEndHz, PulseScreen::kPingMs, PulseScreen::kPingKnocks, PulseScreen::kPingEveryMs);
         if (e.echoes) {
           unsigned hz = PulseScreen::echoHz(e.echoMm);
-          fprintf(tones, "%lu %u %u %lu 0 1 0\n", ms - startMs, hz, hz, PulseScreen::kEchoMs);
+          fprintf(tones, "%lu %u %u %lu 1 1 0\n", ms - startMs, hz, hz, PulseScreen::kEchoMs);
         }
       }
     }

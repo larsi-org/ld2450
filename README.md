@@ -105,17 +105,17 @@ left and right), `kLogSerial` (one line per report on Serial at 115200), `kRotat
 `examples/PulseTracker`: the same board, libraries and wiring as CydTracker, plus a small 8 ohm
 speaker on the CYD's speaker connector (GPIO26 drives the board's amplifier) for the sound.
 
-A motion tracker in green on black. Every second a pulse leaves the radar and sweeps out to
-the 6 m edge in 0.7 seconds, a bright front with a fading wake. A person is not shown all the time:
+A motion tracker in green on black. Every second a pulse leaves the radar and sweeps out to the
+6 m edge in 0.7 seconds, a bright front with a fading wake. A person is not shown all the time:
 when the front reaches them, a blip lights up where they are at that moment and fades until the
 next pulse finds them again. As a pulse leaves, the speaker gives a ping that sounds like a drum,
 a double knock (two 20 ms knocks 55 ms apart, each falling from 180 to 110 Hz as it fades), and
-it echoes for every person the front reaches, higher the nearer they are (2000 Hz at the radar
-down to 800 Hz at 6 m), so the time from ping to echo is the distance too. The sound runs in its
-own task on the other core, so sending a frame does not hold it up. Large digits give the nearest
-blip's distance, with the number of contacts under them. The radar still reports ten times a
-second; the pulse only decides when a position is shown. About 30 frames a second: a whole frame
-takes about 31 ms to send at the display's 40 MHz.
+it echoes for every person the front reaches, a short ping like sonar that fades over 30 ms,
+higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the time from ping to
+echo is the distance too. The sound runs in its own task on the other core, so sending a frame
+does not hold it up. Large digits give the nearest blip's distance, with the number of contacts
+under them. The radar still reports ten times a second; the pulse only decides when a position is
+shown. About 30 frames a second: a whole frame takes about 31 ms to send at the display's 40 MHz.
 
 Settings: `kDemo`, `kMirror`, `kRotation` as in CydTracker, `kSound` and `kVolume` (the PWM duty
 out of 1023; 512 is the loudest).
@@ -127,9 +127,9 @@ out of 1023; 512 is the loudest).
   `g++ -std=c++17 -Wall -Isrc test/ld2450_test.cpp src/LD2450Parser.cpp -o /tmp/ld2450_test && /tmp/ld2450_test`
 - `tools/render/render.py tracker|pulse <out dir> [seconds ...] [--mirror] [--video START-END]`:
   an example's screen as PNGs, drawn by the sketch's own code compiled for the desktop with the
-  demo targets; `--video` adds a GIF and an MP4 of that stretch, PulseTracker's with its pings and
-  echoes as the speaker plays them. Needs g++, Pillow, the esp32 board package and Adafruit GFX Library, and ffmpeg for
-  the MP4.
+  demo targets; `--video` adds a GIF and an MP4 of that stretch, PulseTracker's with its pings
+  and echoes as the speaker plays them. Needs g++, Pillow, the esp32 board package and Adafruit
+  GFX Library, and ffmpeg for the MP4.
 
 ## License
 
