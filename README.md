@@ -108,9 +108,11 @@ speaker on the CYD's speaker connector (GPIO26 drives the board's amplifier) for
 A motion tracker in green on black. Every 2 seconds a pulse leaves the radar and sweeps out to
 the 6 m edge in 1 second, a bright front with a fading wake. A person is not shown all the time:
 when the front reaches them, a blip lights up where they are at that moment and fades until the
-next pulse finds them again. The speaker pings as a pulse leaves and echoes for every person the
-front reaches, higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the
-time from ping to echo is the distance too. Large digits give the nearest blip's distance, with
+next pulse finds them again. As a pulse leaves, the speaker gives a ping that sounds like a drum,
+a low thump falling from 150 to 50 Hz as it fades, and it echoes for every person the front
+reaches, higher the nearer they are (2000 Hz at the radar down to 800 Hz at 6 m), so the time
+from ping to echo is the distance too. The sound runs in its own task on the other core, so
+sending a frame does not hold it up. Large digits give the nearest blip's distance, with
 the number of contacts under them. The radar still reports ten times a second; the pulse only
 decides when a position is shown. About 30 frames a second: a whole frame takes about 31 ms to
 send at the display's 40 MHz.
@@ -126,7 +128,7 @@ out of 1023; 512 is the loudest).
 - `tools/render/render.py tracker|pulse <out dir> [seconds ...] [--mirror] [--video START-END]`:
   an example's screen as PNGs, drawn by the sketch's own code compiled for the desktop with the
   demo targets; `--video` adds a GIF and an MP4 of that stretch, PulseTracker's with its pings and
-  echoes. Needs g++, Pillow, the esp32 board package and Adafruit GFX Library, and ffmpeg for
+  echoes as the speaker plays them. Needs g++, Pillow, the esp32 board package and Adafruit GFX Library, and ffmpeg for
   the MP4.
 
 ## License

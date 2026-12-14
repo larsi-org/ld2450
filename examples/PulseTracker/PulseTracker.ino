@@ -5,8 +5,8 @@
 //
 // An HLK-LD2450 radar on a Cheap Yellow Display (ESP32-2432S028R) as a motion tracker: a pulse
 // sweeps out from the radar every 2 seconds, each person lights up as a blip when it reaches them,
-// and the speaker pings as a pulse leaves and echoes for every person found, higher the closer
-// they are (PulseScreen.h has the picture and the timing). Board: ESP32 Dev Module
+// and the speaker thumps like a drum as a pulse leaves and echoes for every person found, higher
+// the closer they are (PulseScreen.h has the picture and the timing). Board: ESP32 Dev Module
 // (esp32:esp32:esp32). Needs Adafruit GFX Library and Adafruit ILI9341.
 //
 // Wiring as for CydTracker (the README has a table):
@@ -58,22 +58,44 @@ unsigned long lastFrame = 0;
 unsigned long rateStart = 0;
 int rateCount = 0;
 float rate = 0;  // reports a second over the last whole second
-unsigned long toneEnd = 0;
 
-// A square wave on the speaker until ms from now; a new tone replaces the one playing.
-void playTone(unsigned hz, unsigned long ms) {
-  if (!kSound) return;
-  ledcWriteTone(SPEAKER, hz);
-  ledcWrite(SPEAKER, kVolume);
-  toneEnd = millis() + ms;
-  if (toneEnd == 0) toneEnd = 1;
+// The sound runs in its own task on the other core, because sending a frame holds up loop() for
+// about 31 ms and a sweep steps its pitch every cycle. A tone is a square wave whose pitch goes
+// from startHz to endHz (falling evenly in octaves) over ms, fading to silence if fade is set;
+// a new tone replaces the one playing.
+struct Tone {
+  unsigned startHz, endHz;
+  unsigned long ms;
+  bool fade;
+};
+QueueHandle_t tones = nullptr;
+
+void soundTask(void *) {
+  Tone tone;
+  bool next = false;  // a tone came in while another was playing
+  while (true) {
+    if (!next) xQueueReceive(tones, &tone, portMAX_DELAY);
+    next = false;
+    unsigned long start = millis();
+    while (!next) {
+      unsigned long t = millis() - start;
+      if (t >= tone.ms) break;
+      float f = (float)t / tone.ms;
+      unsigned hz = (unsigned)(tone.startHz * powf((float)tone.endHz / tone.startHz, f) + 0.5f);
+      // Each step restarts the PWM timer, so it waits one whole cycle before the next.
+      ledcWriteTone(SPEAKER, hz);
+      ledcWrite(SPEAKER, tone.fade ? (uint32_t)(kVolume * (1 - f)) : kVolume);
+      TickType_t cycle = pdMS_TO_TICKS((1000 + hz - 1) / hz);
+      next = xQueueReceive(tones, &tone, cycle ? cycle : 1) == pdTRUE;
+    }
+    if (!next) ledcWriteTone(SPEAKER, 0);
+  }
 }
 
-void stopToneWhenDone() {
-  if (toneEnd && (long)(millis() - toneEnd) >= 0) {
-    ledcWriteTone(SPEAKER, 0);
-    toneEnd = 0;
-  }
+void playTone(unsigned startHz, unsigned endHz, unsigned long ms, bool fade) {
+  if (!tones) return;
+  Tone tone = {startHz, endHz, ms, fade};
+  xQueueOverwrite(tones, &tone);
 }
 
 // Copies the canvas to the screen row by row through the palette (as in CydTracker).
@@ -99,7 +121,14 @@ void setup() {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, HIGH);
   }
-  if (kSound) ledcAttach(SPEAKER, 1000, 8);
+  if (kSound) {
+    ledcAttach(SPEAKER, 1000, 8);
+    tones = xQueueCreate(1, sizeof(Tone));
+    if (!tones || xTaskCreatePinnedToCore(soundTask, "sound", 3072, nullptr, 2, nullptr, 0) != pdPASS) {
+      Serial.println("No sound: could not start the sound task");
+      tones = nullptr;
+    }
+  }
   hspi.begin(TFT_SCLK, TFT_MISO, TFT_MOSI, TFT_CS);
   tft.begin();
   tft.setRotation(kRotation);
@@ -161,9 +190,11 @@ void loop() {
 
   // The pulse moves every pass, so no echo waits for a frame.
   PulseScreen::Events e = screen->update(now);
-  if (e.ping) playTone(PulseScreen::kPingHz, PulseScreen::kPingMs);
-  if (e.echoes) playTone(PulseScreen::echoHz(e.echoMm), PulseScreen::kEchoMs);
-  stopToneWhenDone();
+  if (e.ping) playTone(PulseScreen::kPingStartHz, PulseScreen::kPingEndHz, PulseScreen::kPingMs, true);
+  if (e.echoes) {
+    unsigned hz = PulseScreen::echoHz(e.echoMm);
+    playTone(hz, hz, PulseScreen::kEchoMs, false);
+  }
 
   if (now - lastFrame >= kFrameMs) {
     lastFrame = now;

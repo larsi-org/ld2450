@@ -10,7 +10,7 @@
 # writes <out dir>/<screen>-<seconds>.png for each time into the demo (default 12 and 40), plus
 # <screen>-stopped.png, the screen after the reports stopped. --video START-END (seconds) also
 # writes <screen>.gif and <screen>.mp4 of that stretch at 25 frames a second, the MP4 at twice the
-# size and, for pulse, with the pings and echoes the sketch plays (square waves like the CYD's PWM).
+# size and, for pulse, with the thumps and echoes the sketch plays (square waves like the CYD's PWM).
 #
 # Needs g++, Pillow, ffmpeg for the MP4, and what the Arduino build uses: the esp32 board package
 # (its core's String and Print are compiled in; ESP32_CORE overrides where it is found) and Adafruit
@@ -89,23 +89,31 @@ def frames(exe, screen, start, end, mirror, prefix):
 
 def write_tones(tones_path, seconds, wav_path):
     # Each tone lasts its length or until the next one starts, as on the CYD, where a new tone
-    # replaces the one playing.
+    # replaces the one playing. A sweep steps its pitch once a cycle (start Hz times
+    # (end/start) to the fraction of its length gone) and a fading tone falls to silence.
     events = []
     with open(tones_path) as f:
         for line in f:
-            ms, hz, length = (int(v) for v in line.split())
-            events.append((ms, hz, length))
+            ms, hz0, hz1, length, fade = (int(v) for v in line.split())
+            events.append((ms, hz0, hz1, length, fade))
     samples = [0.0] * int(seconds * RATE)
-    for k, (ms, hz, length) in enumerate(events):
+    edge_len = int(0.003 * RATE)
+    for k, (ms, hz0, hz1, length, fade) in enumerate(events):
         stop = ms + length
         if k + 1 < len(events):
             stop = min(stop, events[k + 1][0])
         a, b = int(ms * RATE / 1000), min(len(samples), int(stop * RATE / 1000))
-        fade = int(0.003 * RATE)
-        for n in range(a, b):
-            square = 1.0 if math.fmod((n - a) * hz / RATE, 1.0) < 0.5 else -1.0
-            edge = min(1.0, (n - a) / fade, (b - n) / fade)
-            samples[n] = 0.25 * square * edge
+        n = a
+        while n < b:
+            f = (n - a) / (length * RATE / 1000)
+            hz = hz0 * (hz1 / hz0) ** f
+            level = 1.0 - f if fade else 1.0
+            period = max(1, round(RATE / hz))
+            for m in range(n, min(b, n + period)):
+                square = 1.0 if m - n < period / 2 else -1.0
+                edge = min(1.0, (m - a) / edge_len, (b - m) / edge_len)
+                samples[m] = 0.25 * level * square * edge
+            n += period
     with wave.open(wav_path, 'wb') as w:
         w.setnchannels(1)
         w.setsampwidth(2)
