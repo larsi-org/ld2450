@@ -3,8 +3,8 @@
 // https://opensource.org/licenses/MIT
 // Copyright (c) 2026, Lars Schumann
 //
-// PulseTracker's picture and timing: a motion tracker in green on black. Every 2 seconds a pulse
-// leaves the radar at the bottom center and sweeps out to the 6 m edge of the field in 1 second,
+// PulseTracker's picture and timing: a motion tracker in green on black. Every second a pulse
+// leaves the radar at the bottom center and sweeps out to the 6 m edge of the field in 0.7 seconds,
 // a bright front with a fading wake. A target is not shown all the time: when the front reaches
 // its distance, a blip lights up where it is at that moment and fades until the next pulse finds
 // it again. The radar reports ten times a second all along; the pulse only decides when a
@@ -46,8 +46,8 @@ class PulseScreen {
   // RGB565 color for each canvas value.
   static const uint16_t *palette();
 
-  static const unsigned long kPeriodMs = 2000;  // a pulse every 2 s
-  static const unsigned long kSweepMs = 1000;   // ... crossing the 6 m field in 1 s
+  static const unsigned long kPeriodMs = 1000;  // a pulse every second
+  static const unsigned long kSweepMs = 700;    // ... crossing the 6 m field in 0.7 s
 
   // The sounds: a ping as a pulse leaves, a double knock like a drum (two 20 ms knocks 55 ms
   // apart, each falling from 180 to 110 Hz while it fades), and an echo per target found, higher
@@ -65,7 +65,7 @@ class PulseScreen {
 
  private:
   static const unsigned long kStaleMs = 1000;  // no report for this long: nothing for the pulse to find
-  static const unsigned long kBlipMs = 2200;   // a blip fades out over a little more than a period
+  static const unsigned long kBlipMs = 1200;   // a blip fades out over a little more than a period
   static constexpr float kCatchMm = 800;       // the front finds a target within this much behind it
 
   struct Blip {

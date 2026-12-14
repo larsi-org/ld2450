@@ -4,7 +4,7 @@
 // Copyright (c) 2026, Lars Schumann
 //
 // An HLK-LD2450 radar on a Cheap Yellow Display (ESP32-2432S028R) as a motion tracker: a pulse
-// sweeps out from the radar every 2 seconds, each person lights up as a blip when it reaches them,
+// sweeps out from the radar every second, each person lights up as a blip when it reaches them,
 // and the speaker knocks twice like a drum as a pulse leaves and echoes for every person found, higher
 // the closer they are (PulseScreen.h has the picture and the timing). Board: ESP32 Dev Module
 // (esp32:esp32:esp32). Needs Adafruit GFX Library and Adafruit ILI9341.
