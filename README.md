@@ -13,6 +13,8 @@ Not yet tested with a radar: the parser is tested on the desktop against the fra
 radar's manual (`test/`), and both examples' demo modes run made-up targets through the same
 screen code.
 
+**Full write-up:** https://larsi.org/make/scanner/ld2450/
+
 ## The radar
 
 - 5 V supply, serial lines at 3.3 V, 256000 baud 8N1 by default.
