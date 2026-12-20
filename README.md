@@ -13,7 +13,7 @@ Not yet tested with a radar: the parser is tested on the desktop against the fra
 radar's manual (`test/`), and both examples' demo modes run made-up targets through the same
 screen code.
 
-**Full write-up:** https://larsi.org/make/scanner/ld2450/
+**Full write-up:** https://larsi.org/make/scanners/ld2450/
 
 ## The radar
 
